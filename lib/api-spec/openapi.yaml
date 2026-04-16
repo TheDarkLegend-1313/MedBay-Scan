@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: MediSafe AI API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: medicines
+    description: Medicine scan and info operations
+  - name: history
+    description: Scan history operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /medicines/scan:
+    post:
+      operationId: scanMedicine
+      tags: [medicines]
+      summary: Scan medicine label image
+      description: Accepts a base64-encoded image, uses Gemini OCR to extract medicine name, stores the scan in history, and returns medicine information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanMedicineBody"
+      responses:
+        "200":
+          description: Medicine scan result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanMedicineResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /medicines/info:
+    post:
+      operationId: getMedicineInfo
+      tags: [medicines]
+      summary: Get medicine information by name
+      description: Returns detailed medicine information using Gemini AI
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetMedicineInfoBody"
+      responses:
+        "200":
+          description: Medicine information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MedicineInfo"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /history:
+    get:
+      operationId: getHistory
+      tags: [history]
+      summary: Get scan history
+      description: Returns list of all past medicine scans
+      responses:
+        "200":
+          description: Scan history list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HistoryEntry"
+
+  /history/{id}:
+    get:
+      operationId: getHistoryEntry
+      tags: [history]
+      summary: Get a single history entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: History entry with full medicine info
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HistoryEntryDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteHistoryEntry
+      tags: [history]
+      summary: Delete a history entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +163,133 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    ScanMedicineBody:
+      type: object
+      properties:
+        imageBase64:
+          type: string
+          description: Base64-encoded image data (without data URI prefix)
+        mimeType:
+          type: string
+          description: Image MIME type e.g. image/jpeg
+          default: image/jpeg
+      required:
+        - imageBase64
+
+    ScanMedicineResponse:
+      type: object
+      properties:
+        medicineName:
+          type: string
+        historyId:
+          type: integer
+        medicineInfo:
+          $ref: "#/components/schemas/MedicineInfo"
+      required:
+        - medicineName
+        - historyId
+        - medicineInfo
+
+    GetMedicineInfoBody:
+      type: object
+      properties:
+        medicineName:
+          type: string
+      required:
+        - medicineName
+
+    MedicineInfo:
+      type: object
+      properties:
+        medicineName:
+          type: string
+        purpose:
+          type: string
+          description: What the medicine is used for
+        howToTake:
+          type: string
+          description: Dosage and administration instructions
+        dailyHealthTip:
+          type: string
+          description: A daily health tip related to this medicine
+        foodInteractions:
+          type: array
+          items:
+            $ref: "#/components/schemas/FoodInteraction"
+        sideEffects:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: string
+        storageInstructions:
+          type: string
+      required:
+        - medicineName
+        - purpose
+        - howToTake
+        - dailyHealthTip
+        - foodInteractions
+        - sideEffects
+        - warnings
+        - storageInstructions
+
+    FoodInteraction:
+      type: object
+      properties:
+        food:
+          type: string
+        effect:
+          type: string
+        severity:
+          type: string
+          enum: [mild, moderate, severe, none]
+      required:
+        - food
+        - effect
+        - severity
+
+    HistoryEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        medicineName:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        scannedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - medicineName
+        - scannedAt
+
+    HistoryEntryDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        medicineName:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        scannedAt:
+          type: string
+          format: date-time
+        medicineInfo:
+          $ref: "#/components/schemas/MedicineInfo"
+      required:
+        - id
+        - medicineName
+        - scannedAt
+        - medicineInfo
